@@ -2,6 +2,59 @@ import { Router, type IRouter, type Request, type Response } from "express";
 
 const router: IRouter = Router();
 
+async function getAccessToken(clientId: string, clientSecret: string): Promise<string> {
+  const id = clientId.trim();
+  const secret = clientSecret.trim();
+
+  const attempts = [
+    {
+      url: "https://api.whitebooks.in/v1/auth/token",
+      body: JSON.stringify({ clientId: id, clientSecret: secret }),
+    },
+    {
+      url: "https://api.whitebooks.in/v1/auth/token",
+      body: JSON.stringify({ client_id: id, client_secret: secret }),
+    },
+    {
+      url: "https://api.whitebooks.in/auth/token",
+      body: JSON.stringify({ clientId: id, clientSecret: secret }),
+    },
+  ];
+
+  for (const attempt of attempts) {
+    const response = await fetch(attempt.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: attempt.body,
+    });
+
+    const text = await response.text();
+    if (!text) continue;
+
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+
+    if (data["status_cd"] === "0") continue;
+
+    const nested = data["data"] as Record<string, unknown> | undefined;
+    const token =
+      (data["access_token"] as string) ||
+      (data["token"] as string) ||
+      (nested?.["access_token"] as string) ||
+      (nested?.["token"] as string);
+
+    if (token) return token;
+  }
+
+  throw new Error(
+    "Unable to obtain access token from WhiteBooks API. Check that WHITEBOOKS_CLIENT_ID and WHITEBOOKS_CLIENT_SECRET are correct."
+  );
+}
+
 router.get("/validate-gstin", async (req: Request, res: Response) => {
   const { gstin } = req.query;
 
@@ -27,37 +80,36 @@ router.get("/validate-gstin", async (req: Request, res: Response) => {
   }
 
   try {
-    const response = await fetch(
+    const token = await getAccessToken(clientId, clientSecret);
+
+    const gstResponse = await fetch(
       `https://api.whitebooks.in/v1/gst/gstin/${gstinTrimmed}`,
       {
         method: "GET",
         headers: {
-          "client-id": clientId,
-          "client-secret": clientSecret,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
       }
     );
 
-    const data = await response.json() as Record<string, unknown>;
+    const text = await gstResponse.text();
+    const data = JSON.parse(text) as Record<string, unknown>;
 
-    const errorBlock = data["error"] as Record<string, unknown> | undefined;
-    const statusCd = data["status_cd"] as string | undefined;
-
-    if (!response.ok || (statusCd !== undefined && statusCd !== "1")) {
+    if (data["status_cd"] === "0") {
+      const errorBlock = data["error"] as Record<string, unknown> | undefined;
       const errorMsg =
         (errorBlock?.["message"] as string) ||
         (data["message"] as string) ||
-        "Failed to validate GSTIN";
-
-      res.status(response.ok ? 400 : response.status).json({
-        valid: false,
-        error: errorMsg,
-      });
+        "GSTIN lookup failed";
+      res.status(400).json({ valid: false, error: errorMsg });
       return;
     }
 
-    const gstData = (data["data"] as Record<string, unknown>) || data;
+    const gstData =
+      (data["data"] as Record<string, unknown>) ||
+      (data["result"] as Record<string, unknown>) ||
+      data;
 
     res.json({
       valid: true,
@@ -74,18 +126,16 @@ router.get("/validate-gstin", async (req: Request, res: Response) => {
         (gstData["stateCode"] as string) ||
         null,
       status:
-        (gstData["taxpayerType"] as string) ||
-        (gstData["status"] as string) ||
-        null,
-      registrationStatus:
         (gstData["gstinStatus"] as string) ||
-        (gstData["registrationStatus"] as string) ||
+        (gstData["status"] as string) ||
         null,
       raw: data,
     });
   } catch (err) {
-    req.log.error({ err }, "Error calling WhiteBooks GST API");
-    res.status(500).json({ error: "Failed to connect to WhiteBooks API" });
+    req.log.error({ err }, "WhiteBooks API error");
+    res.status(500).json({
+      error: err instanceof Error ? err.message : "WhiteBooks API request failed",
+    });
   }
 });
 
