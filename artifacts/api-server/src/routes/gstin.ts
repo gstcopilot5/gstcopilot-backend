@@ -1,58 +1,41 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 
+const BASE_URL = "https://apisandbox.whitebooks.in";
+
 const router: IRouter = Router();
 
 async function getAccessToken(clientId: string, clientSecret: string): Promise<string> {
-  const id = clientId.trim();
-  const secret = clientSecret.trim();
+  const response = await fetch(`${BASE_URL}/v1/auth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientId: clientId.trim(), clientSecret: clientSecret.trim() }),
+  });
 
-  const attempts = [
-    {
-      url: "https://api.whitebooks.in/v1/auth/token",
-      body: JSON.stringify({ clientId: id, clientSecret: secret }),
-    },
-    {
-      url: "https://api.whitebooks.in/v1/auth/token",
-      body: JSON.stringify({ client_id: id, client_secret: secret }),
-    },
-    {
-      url: "https://api.whitebooks.in/auth/token",
-      body: JSON.stringify({ clientId: id, clientSecret: secret }),
-    },
-  ];
+  const text = await response.text();
+  if (!text) throw new Error("Empty response from token endpoint");
 
-  for (const attempt of attempts) {
-    const response = await fetch(attempt.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: attempt.body,
-    });
-
-    const text = await response.text();
-    if (!text) continue;
-
-    let data: Record<string, unknown>;
-    try {
-      data = JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-
-    if (data["status_cd"] === "0") continue;
-
-    const nested = data["data"] as Record<string, unknown> | undefined;
-    const token =
-      (data["access_token"] as string) ||
-      (data["token"] as string) ||
-      (nested?.["access_token"] as string) ||
-      (nested?.["token"] as string);
-
-    if (token) return token;
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new Error(`Non-JSON token response (HTTP ${response.status}): ${text.slice(0, 300)}`);
   }
 
-  throw new Error(
-    "Unable to obtain access token from WhiteBooks API. Check that WHITEBOOKS_CLIENT_ID and WHITEBOOKS_CLIENT_SECRET are correct."
-  );
+  if (!response.ok || data["status_cd"] === "0") {
+    const err = data["error"] as Record<string, unknown> | undefined;
+    throw new Error(`Token error: ${(err?.["message"] as string) || JSON.stringify(data)}`);
+  }
+
+  const nested = data["data"] as Record<string, unknown> | undefined;
+  const token =
+    (data["access_token"] as string) ||
+    (data["token"] as string) ||
+    (nested?.["access_token"] as string) ||
+    (nested?.["token"] as string);
+
+  if (!token) throw new Error(`No token in response: ${JSON.stringify(data)}`);
+
+  return token;
 }
 
 router.get("/validate-gstin", async (req: Request, res: Response) => {
@@ -82,27 +65,29 @@ router.get("/validate-gstin", async (req: Request, res: Response) => {
   try {
     const token = await getAccessToken(clientId, clientSecret);
 
-    const gstResponse = await fetch(
-      `https://api.whitebooks.in/v1/gst/gstin/${gstinTrimmed}`,
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      }
-    );
+    const gstResponse = await fetch(`${BASE_URL}/gstin/${gstinTrimmed}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
 
     const text = await gstResponse.text();
-    const data = JSON.parse(text) as Record<string, unknown>;
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      throw new Error(`Non-JSON GSTIN response (HTTP ${gstResponse.status}): ${text.slice(0, 300)}`);
+    }
 
-    if (data["status_cd"] === "0") {
-      const errorBlock = data["error"] as Record<string, unknown> | undefined;
-      const errorMsg =
-        (errorBlock?.["message"] as string) ||
-        (data["message"] as string) ||
-        "GSTIN lookup failed";
-      res.status(400).json({ valid: false, error: errorMsg });
+    if (!gstResponse.ok || data["status_cd"] === "0") {
+      req.log.error({ response: data }, "GSTIN lookup failed");
+      const err = data["error"] as Record<string, unknown> | undefined;
+      res.status(400).json({
+        valid: false,
+        error: (err?.["message"] as string) || (data["message"] as string) || "GSTIN lookup failed",
+      });
       return;
     }
 
