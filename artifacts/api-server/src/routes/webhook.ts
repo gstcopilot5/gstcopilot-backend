@@ -1,0 +1,82 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import crypto from "crypto";
+import { saveLicense } from "../lib/licenses";
+import { sendLicenseEmail } from "../lib/mailer";
+
+const router: IRouter = Router();
+
+router.post("/webhook/razorpay", async (req: Request, res: Response) => {
+  const secret = process.env["RAZORPAY_WEBHOOK_SECRET"];
+  if (!secret) {
+    res.status(500).json({ error: "RAZORPAY_WEBHOOK_SECRET not configured" });
+    return;
+  }
+
+  // Verify signature using raw body buffer
+  const rawBody = req.body as Buffer;
+  const receivedSig = req.headers["x-razorpay-signature"] as string;
+
+  if (!receivedSig) {
+    res.status(400).json({ error: "Missing x-razorpay-signature header" });
+    return;
+  }
+
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(rawBody)
+    .digest("hex");
+
+  if (expectedSig !== receivedSig) {
+    req.log.warn("Invalid Razorpay webhook signature");
+    res.status(400).json({ error: "Invalid signature" });
+    return;
+  }
+
+  let payload: Record<string, unknown>;
+  try {
+    payload = JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>;
+  } catch {
+    res.status(400).json({ error: "Invalid JSON body" });
+    return;
+  }
+
+  const event = payload["event"] as string;
+
+  // Only process successful payment events
+  if (event !== "payment.captured" && event !== "order.paid") {
+    res.json({ received: true, event });
+    return;
+  }
+
+  try {
+    const payloadData = payload["payload"] as Record<string, unknown>;
+    const paymentEntity =
+      (payloadData["payment"] as Record<string, unknown>)?.["entity"] as Record<string, unknown>;
+
+    const email = (paymentEntity?.["email"] as string) || "";
+    const paymentId = (paymentEntity?.["id"] as string) || "";
+    const orderId = (paymentEntity?.["order_id"] as string) || "";
+    const amount = (paymentEntity?.["amount"] as number) || 0;
+
+    if (!email) {
+      req.log.warn({ payload }, "No email found in Razorpay webhook payload");
+      res.status(400).json({ error: "No customer email in payload" });
+      return;
+    }
+
+    const licenseKey = crypto.randomUUID();
+
+    saveLicense({ licenseKey, email, paymentId, orderId, amount, createdAt: new Date().toISOString() });
+
+    await sendLicenseEmail(email, licenseKey);
+
+    req.log.info({ email, licenseKey, paymentId }, "License key generated and emailed");
+
+    res.json({ received: true, licenseKey });
+  } catch (err) {
+    req.log.error({ err }, "Failed to process webhook");
+    res.status(500).json({ error: "Internal error processing payment" });
+  }
+});
+
+export default router;

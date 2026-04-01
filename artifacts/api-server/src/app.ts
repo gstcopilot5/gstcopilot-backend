@@ -26,6 +26,8 @@ app.use(
   }),
 );
 app.use(cors());
+// Raw body MUST come before express.json() so webhook signature verification works
+app.use("/api/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
