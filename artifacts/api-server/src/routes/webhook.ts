@@ -42,6 +42,11 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
 
   const event = payload["event"] as string;
 
+  req.log.info({ fullPayload: payload }, "Razorpay webhook received");
+  console.log("=== RAZORPAY WEBHOOK FULL PAYLOAD ===");
+  console.log(JSON.stringify(payload, null, 2));
+  console.log("=====================================");
+
   if (event !== "payment.captured" && event !== "order.paid") {
     res.json({ received: true, event });
     return;
