@@ -4,6 +4,8 @@ import gstinRouter from "./gstin";
 import webhookRouter from "./webhook";
 import authLicenseRouter from "./authLicense";
 import paymentRouter from "./payment";
+import hsnRouter from "./hsn";
+import featuresRouter from "./features";
 
 const router: IRouter = Router();
 
@@ -16,5 +18,7 @@ router.use(gstinRouter);
 router.use(webhookRouter);
 router.use(authLicenseRouter);
 router.use(paymentRouter);
+router.use(hsnRouter);
+router.use(featuresRouter);
 
 export default router;

@@ -1,1 +1,13 @@
-{}
+{
+  "10eaa487-05e6-4db3-b856-0a47c5fdb54d": {
+    "licenseKey": "10eaa487-05e6-4db3-b856-0a47c5fdb54d",
+    "email": "test@example.com",
+    "plan": "FREE",
+    "paymentId": "",
+    "orderId": "",
+    "amount": 0,
+    "checksUsed": 0,
+    "checksResetAt": "",
+    "createdAt": "2026-04-02T11:07:09.006Z"
+  }
+}

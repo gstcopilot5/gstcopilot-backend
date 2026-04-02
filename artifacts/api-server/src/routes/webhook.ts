@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import crypto from "crypto";
 import { saveLicense } from "../lib/licenses";
 import { sendLicenseEmail } from "../lib/mailer";
+import { planFromAmount, nextMonthReset } from "../lib/plans";
 
 const router: IRouter = Router();
 
@@ -12,7 +13,6 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
     return;
   }
 
-  // Verify signature using raw body buffer
   const rawBody = req.body as Buffer;
   const receivedSig = req.headers["x-razorpay-signature"] as string;
 
@@ -42,7 +42,6 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
 
   const event = payload["event"] as string;
 
-  // Only process successful payment events
   if (event !== "payment.captured" && event !== "order.paid") {
     res.json({ received: true, event });
     return;
@@ -64,15 +63,26 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
       return;
     }
 
+    const plan = planFromAmount(amount);
     const licenseKey = crypto.randomUUID();
 
-    saveLicense({ licenseKey, email, paymentId, orderId, amount, createdAt: new Date().toISOString() });
+    saveLicense({
+      licenseKey,
+      email,
+      plan,
+      paymentId,
+      orderId,
+      amount,
+      checksUsed: 0,
+      checksResetAt: plan !== "FREE" ? nextMonthReset() : "",
+      createdAt: new Date().toISOString(),
+    });
 
     await sendLicenseEmail(email, licenseKey);
 
-    req.log.info({ email, licenseKey, paymentId }, "License key generated and emailed");
+    req.log.info({ email, licenseKey, paymentId, plan }, "License generated and emailed");
 
-    res.json({ received: true, licenseKey });
+    res.json({ received: true, licenseKey, plan });
   } catch (err) {
     req.log.error({ err }, "Failed to process webhook");
     res.status(500).json({ error: "Internal error processing payment" });
