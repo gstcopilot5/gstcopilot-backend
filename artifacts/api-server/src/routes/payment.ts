@@ -32,8 +32,13 @@ router.post("/create-order", async (req: Request, res: Response) => {
   }
 });
 
-// Payment page — served as HTML
+// Redirect to Razorpay payment link
 router.get("/pay", (_req: Request, res: Response) => {
+  res.redirect(302, "https://rzp.io/rzp/VPKO7Nvp");
+});
+
+// Payment page — kept for reference but no longer the entry point
+router.get("/pay-page", (_req: Request, res: Response) => {
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
