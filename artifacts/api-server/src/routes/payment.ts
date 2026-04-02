@@ -223,4 +223,187 @@ router.get("/payment-success", (_req: Request, res: Response) => {
   res.send(html);
 });
 
+// Free plan signup page — collects email, registers key, shows download link
+router.get("/free-signup", (_req: Request, res: Response) => {
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Try GSTCopilot Free</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card {
+      background: #fff; border-radius: 16px; padding: 40px 36px;
+      max-width: 420px; width: 90%;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10); text-align: center;
+    }
+    .logo { font-size: 36px; margin-bottom: 10px; }
+    h1 { font-size: 22px; color: #1a202c; margin-bottom: 6px; }
+    .subtitle { color: #718096; font-size: 14px; margin-bottom: 28px; }
+    .features { text-align: left; margin-bottom: 24px; }
+    .feature {
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 0; color: #2d3748; font-size: 14px;
+      border-bottom: 1px solid #edf2f7;
+    }
+    .feature:last-child { border-bottom: none; }
+    .check { color: #38a169; font-weight: bold; font-size: 16px; }
+    label { display: block; text-align: left; font-size: 13px; color: #4a5568; margin-bottom: 6px; font-weight: 500; }
+    input[type="email"] {
+      width: 100%; padding: 12px 14px; border: 1.5px solid #e2e8f0;
+      border-radius: 8px; font-size: 15px; outline: none;
+      transition: border-color 0.2s; margin-bottom: 14px;
+    }
+    input[type="email"]:focus { border-color: #4f46e5; }
+    .btn {
+      display: block; width: 100%;
+      background: #4f46e5; color: #fff;
+      border: none; border-radius: 10px;
+      padding: 13px 0; font-size: 15px; font-weight: 600;
+      cursor: pointer; transition: background 0.2s;
+    }
+    .btn:hover { background: #4338ca; }
+    .btn:disabled { background: #a0aec0; cursor: not-allowed; }
+    .error { color: #e53e3e; font-size: 13px; margin-top: 8px; display: none; }
+
+    /* Success state */
+    .success { display: none; }
+    .success .icon { font-size: 48px; margin-bottom: 14px; }
+    .success h2 { font-size: 20px; color: #1a202c; margin-bottom: 8px; }
+    .success p { color: #718096; font-size: 14px; margin-bottom: 20px; line-height: 1.6; }
+    .key-box {
+      background: #f7fafc; border: 1.5px solid #e2e8f0; border-radius: 10px;
+      padding: 14px 16px; margin-bottom: 20px; position: relative;
+    }
+    .key-label { font-size: 11px; color: #a0aec0; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .key-value {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 13px; color: #2d3748; word-break: break-all; font-weight: 600;
+    }
+    .copy-btn {
+      margin-top: 10px; background: none; border: 1.5px solid #e2e8f0;
+      border-radius: 6px; padding: 6px 14px; font-size: 12px; color: #4a5568;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .copy-btn:hover { background: #edf2f7; }
+    .download-btn {
+      display: block; width: 100%;
+      background: #38a169; color: #fff; border: none;
+      border-radius: 10px; padding: 13px 0; font-size: 15px; font-weight: 600;
+      cursor: pointer; text-decoration: none; transition: background 0.2s;
+    }
+    .download-btn:hover { background: #2f855a; }
+    .note { color: #a0aec0; font-size: 12px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <!-- Step 1: Email form -->
+    <div id="formStep">
+      <div class="logo">📊</div>
+      <h1>Try GSTCopilot Free</h1>
+      <p class="subtitle">5 free GSTIN checks · No credit card needed</p>
+
+      <div class="features">
+        <div class="feature"><span class="check">✓</span> 5 GSTIN validations (lifetime)</div>
+        <div class="feature"><span class="check">✓</span> HSN code lookup</div>
+        <div class="feature"><span class="check">✓</span> Tax rate calculator</div>
+      </div>
+
+      <label for="emailInput">Your email address</label>
+      <input type="email" id="emailInput" placeholder="ca@yourfirm.com" autocomplete="email" />
+
+      <button class="btn" id="submitBtn" onclick="register()">
+        Get Free License &amp; Download
+      </button>
+      <div class="error" id="errMsg"></div>
+    </div>
+
+    <!-- Step 2: Success — show key + download -->
+    <div id="successStep" class="success">
+      <div class="icon">🎉</div>
+      <h2>You're all set!</h2>
+      <p>Your free license key has been created. Enter it in the extension after installing to activate your account.</p>
+
+      <div class="key-box">
+        <div class="key-label">Your License Key</div>
+        <div class="key-value" id="keyDisplay"></div>
+        <button class="copy-btn" onclick="copyKey()">Copy Key</button>
+      </div>
+
+      <a id="downloadLink" class="download-btn" href="#" target="_blank">
+        ⬇ Download GSTCopilot Extension
+      </a>
+      <p class="note">Key also saved — bookmark this page or note it down.</p>
+    </div>
+  </div>
+
+  <script>
+    const DOWNLOAD_URL = 'https://web-builder-trio.replit.app/#download';
+
+    async function register() {
+      const email = document.getElementById('emailInput').value.trim();
+      const btn = document.getElementById('submitBtn');
+      const errMsg = document.getElementById('errMsg');
+
+      if (!email || !email.includes('@')) {
+        errMsg.textContent = 'Please enter a valid email address.';
+        errMsg.style.display = 'block';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Creating your license...';
+      errMsg.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/auth/register-free', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+
+        if (!res.ok) throw new Error('Server error');
+        const data = await res.json();
+
+        document.getElementById('keyDisplay').textContent = data.licenseKey;
+        document.getElementById('downloadLink').href = DOWNLOAD_URL;
+        document.getElementById('formStep').style.display = 'none';
+        document.getElementById('successStep').style.display = 'block';
+
+      } catch {
+        errMsg.textContent = 'Something went wrong. Please try again.';
+        errMsg.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Get Free License & Download';
+      }
+    }
+
+    function copyKey() {
+      const key = document.getElementById('keyDisplay').textContent;
+      navigator.clipboard.writeText(key).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => btn.textContent = 'Copy Key', 2000);
+      });
+    }
+
+    document.getElementById('emailInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') register();
+    });
+  </script>
+</body>
+</html>`;
+  res.setHeader("Content-Type", "text/html");
+  res.send(html);
+});
+
 export default router;
+

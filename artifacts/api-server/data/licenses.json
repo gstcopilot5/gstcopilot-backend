@@ -9,5 +9,27 @@
     "checksUsed": 0,
     "checksResetAt": "",
     "createdAt": "2026-04-02T11:07:09.006Z"
+  },
+  "99774969-ecb9-4563-a6f0-cf73fe53828b": {
+    "licenseKey": "99774969-ecb9-4563-a6f0-cf73fe53828b",
+    "email": "ca@example.com",
+    "plan": "FREE",
+    "paymentId": "",
+    "orderId": "",
+    "amount": 0,
+    "checksUsed": 0,
+    "checksResetAt": "",
+    "createdAt": "2026-04-02T11:27:36.982Z"
+  },
+  "2c359e51-4054-40fc-a7c8-fad8e97b5b86": {
+    "licenseKey": "2c359e51-4054-40fc-a7c8-fad8e97b5b86",
+    "email": "",
+    "plan": "FREE",
+    "paymentId": "",
+    "orderId": "",
+    "amount": 0,
+    "checksUsed": 0,
+    "checksResetAt": "",
+    "createdAt": "2026-04-02T11:27:37.103Z"
   }
 }
