@@ -15,7 +15,7 @@ router.post("/create-order", async (req: Request, res: Response) => {
   try {
     const razorpay = getRazorpay();
     const order = await razorpay.orders.create({
-      amount: 99900, // ₹999 in paise
+      amount: 49900, // ₹499 in paise
       currency: "INR",
       receipt: `gstcopilot_${Date.now()}`,
       notes: { product: "GSTCopilot Extension License" },
@@ -103,11 +103,11 @@ router.get("/pay", (_req: Request, res: Response) => {
       <div class="feature"><span class="check">✓</span> Lifetime updates included</div>
     </div>
 
-    <div class="price">₹999 <span>INR</span></div>
+    <div class="price">₹499 <span>INR</span></div>
     <div class="price-note">One-time payment · License key sent to your email</div>
 
     <button class="btn" id="payBtn" onclick="startPayment()">
-      Buy Now — Pay ₹999
+      Buy Now — Pay ₹499
     </button>
     <div class="error" id="errMsg"></div>
     <p class="secure">🔒 Secured by Razorpay · 256-bit SSL</p>
@@ -135,12 +135,12 @@ router.get("/pay", (_req: Request, res: Response) => {
           order_id: order.orderId,
           theme: { color: '#4f46e5' },
           handler: function(response) {
-            window.location.href = '/api/payment-success?payment_id=' + response.razorpay_payment_id;
+            window.location.href = 'https://web-builder-trio.replit.app/payment-success?payment_id=' + response.razorpay_payment_id;
           },
           modal: {
             ondismiss: function() {
               btn.disabled = false;
-              btn.textContent = 'Buy Now — Pay ₹999';
+              btn.textContent = 'Buy Now — Pay ₹499';
             }
           }
         };
@@ -150,17 +150,17 @@ router.get("/pay", (_req: Request, res: Response) => {
           errMsg.textContent = 'Payment failed: ' + (response.error.description || 'Please try again.');
           errMsg.style.display = 'block';
           btn.disabled = false;
-          btn.textContent = 'Buy Now — Pay ₹999';
+          btn.textContent = 'Buy Now — Pay ₹499';
         });
         rzp.open();
         btn.disabled = false;
-        btn.textContent = 'Buy Now — Pay ₹999';
+        btn.textContent = 'Buy Now — Pay ₹499';
 
       } catch (err) {
         errMsg.textContent = 'Something went wrong. Please try again.';
         errMsg.style.display = 'block';
         btn.disabled = false;
-        btn.textContent = 'Buy Now — Pay ₹999';
+        btn.textContent = 'Buy Now — Pay ₹499';
       }
     }
   </script>
