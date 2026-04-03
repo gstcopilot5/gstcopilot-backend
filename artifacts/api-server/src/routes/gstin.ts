@@ -3,6 +3,7 @@ import axios from "axios";
 import { requireGstinCheck } from "../middleware/licenseAuth";
 import { incrementCheckCount, getLicenseWithReset } from "../lib/licenses";
 import { PLAN_CONFIGS } from "../lib/plans";
+import { getCached, saveToCache } from "../lib/gstinCache";
 
 const router: IRouter = Router();
 
@@ -19,20 +20,45 @@ router.get(
         return;
       }
 
+      const license = req.license!;
+      const config = PLAN_CONFIGS[license.plan];
+
+      // 1. Check cache first
+      const cached = getCached(gstin);
+      if (cached) {
+        req.log.info({ gstin }, "GSTIN cache hit — skipping API call");
+        incrementCheckCount(license.licenseKey);
+        const updated = getLicenseWithReset(license.licenseKey);
+        const checksUsed = updated?.checksUsed ?? license.checksUsed + 1;
+        const maxChecks = config.maxChecks;
+        res.json({
+          ...(cached as object),
+          _cache: { hit: true },
+          _usage: {
+            plan: license.plan,
+            checksUsed,
+            maxChecks: maxChecks === -1 ? "unlimited" : maxChecks,
+            checksRemaining: maxChecks === -1 ? "unlimited" : Math.max(0, maxChecks - checksUsed),
+          },
+        });
+        return;
+      }
+
+      // 2. Not in cache — call GSTINcheck API, then cache the result
       const response = await axios.get(
         `https://sheet.gstincheck.co.in/check/${apiKey}/${gstin}`
       );
+      saveToCache(gstin, response.data);
+      req.log.info({ gstin }, "GSTIN result fetched from API and cached for 24 h");
 
-      const license = req.license!;
       incrementCheckCount(license.licenseKey);
-
-      const updatedEntry = getLicenseWithReset(license.licenseKey);
-      const config = PLAN_CONFIGS[license.plan];
-      const checksUsed = updatedEntry?.checksUsed ?? license.checksUsed + 1;
+      const updated = getLicenseWithReset(license.licenseKey);
+      const checksUsed = updated?.checksUsed ?? license.checksUsed + 1;
       const maxChecks = config.maxChecks;
 
       res.json({
         ...response.data,
+        _cache: { hit: false },
         _usage: {
           plan: license.plan,
           checksUsed,
