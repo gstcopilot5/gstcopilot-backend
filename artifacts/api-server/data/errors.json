@@ -1,0 +1,10 @@
+[
+  {
+    "timestamp": "2026-04-03T22:20:09.396Z",
+    "source": "webhook",
+    "message": "Invalid Razorpay signature — possible spoofed request",
+    "details": {
+      "receivedSignature": "fake-bad-sig"
+    }
+  }
+]

@@ -31,6 +31,9 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
   if (expectedSig !== receivedSig) {
     req.log.warn("Invalid Razorpay webhook signature");
     saveWebhookError(rawBody.toString("utf8"), receivedSig, "Signature mismatch");
+    logError("webhook", "Invalid Razorpay signature — possible spoofed request", {
+      receivedSignature: receivedSig,
+    });
     res.status(400).json({ error: "Invalid signature" });
     return;
   }

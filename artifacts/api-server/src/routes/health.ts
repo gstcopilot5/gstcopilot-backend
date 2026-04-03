@@ -27,6 +27,15 @@ router.get("/healthz", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+// Recent error log viewer
+router.get("/errors", (_req: Request, res: Response) => {
+  const errors = readJson<unknown[]>("errors.json") ?? [];
+  res.json({
+    total: errors.length,
+    errors,
+  });
+});
+
 // Full monitoring endpoint
 router.get("/health", async (_req: Request, res: Response) => {
   const checkedAt = new Date().toISOString();

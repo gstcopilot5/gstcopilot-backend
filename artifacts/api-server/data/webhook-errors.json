@@ -1,5 +1,17 @@
 [
   {
+    "timestamp": "2026-04-03T22:20:09.396Z",
+    "reason": "Signature mismatch",
+    "receivedSignature": "fake-bad-sig",
+    "rawBody": "{\"event\":\"test\"}"
+  },
+  {
+    "timestamp": "2026-04-03T22:19:40.354Z",
+    "reason": "Signature mismatch",
+    "receivedSignature": "fake-bad-sig",
+    "rawBody": "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"email\":\"test@ca.com\",\"id\":\"pay_123\",\"amount\":49900}}}}"
+  },
+  {
     "timestamp": "2026-04-03T21:59:34.025Z",
     "reason": "Signature mismatch",
     "receivedSignature": "badsig",
