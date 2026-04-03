@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { saveLicense } from "../lib/licenses";
 import { sendLicenseEmail } from "../lib/mailer";
 import { planFromAmount, nextMonthReset } from "../lib/plans";
+import { logError, saveWebhookError } from "../lib/errorLogger";
 
 const router: IRouter = Router();
 
@@ -14,9 +15,10 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
   }
 
   const rawBody = req.body as Buffer;
-  const receivedSig = req.headers["x-razorpay-signature"] as string;
+  const receivedSig = (req.headers["x-razorpay-signature"] as string) ?? "";
 
   if (!receivedSig) {
+    saveWebhookError(rawBody.toString("utf8"), "", "Missing x-razorpay-signature header");
     res.status(400).json({ error: "Missing x-razorpay-signature header" });
     return;
   }
@@ -28,6 +30,7 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
 
   if (expectedSig !== receivedSig) {
     req.log.warn("Invalid Razorpay webhook signature");
+    saveWebhookError(rawBody.toString("utf8"), receivedSig, "Signature mismatch");
     res.status(400).json({ error: "Invalid signature" });
     return;
   }
@@ -35,7 +38,8 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>;
-  } catch {
+  } catch (err) {
+    logError("webhook", "Invalid JSON in webhook body", err);
     res.status(400).json({ error: "Invalid JSON body" });
     return;
   }
@@ -64,6 +68,7 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
 
     if (!email) {
       req.log.warn({ payload }, "No email found in Razorpay webhook payload");
+      logError("webhook", "No customer email in webhook payload", { paymentId, orderId });
       res.status(400).json({ error: "No customer email in payload" });
       return;
     }
@@ -83,13 +88,21 @@ router.post("/webhook/razorpay", async (req: Request, res: Response) => {
       createdAt: new Date().toISOString(),
     });
 
-    await sendLicenseEmail(email, licenseKey);
+    // Send email — if it fails, the license is already saved so it can be manually resent
+    try {
+      await sendLicenseEmail(email, licenseKey);
+      req.log.info({ email, licenseKey, paymentId, plan }, "License generated and emailed");
+    } catch (emailErr) {
+      req.log.error({ emailErr, email, licenseKey }, "Email failed — license saved, queued for retry");
+      // License is saved; failed-emails.json already updated by sendLicenseEmail
+      res.json({ received: true, licenseKey, plan, emailStatus: "failed_queued" });
+      return;
+    }
 
-    req.log.info({ email, licenseKey, paymentId, plan }, "License generated and emailed");
-
-    res.json({ received: true, licenseKey, plan });
+    res.json({ received: true, licenseKey, plan, emailStatus: "sent" });
   } catch (err) {
     req.log.error({ err }, "Failed to process webhook");
+    logError("webhook", "Unhandled error processing payment webhook", err);
     res.status(500).json({ error: "Internal error processing payment" });
   }
 });

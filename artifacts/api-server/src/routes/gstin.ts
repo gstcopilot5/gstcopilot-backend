@@ -4,6 +4,7 @@ import { requireGstinCheck } from "../middleware/licenseAuth";
 import { incrementCheckCount, getLicenseWithReset } from "../lib/licenses";
 import { PLAN_CONFIGS } from "../lib/plans";
 import { getCached, saveToCache } from "../lib/gstinCache";
+import { logError } from "../lib/errorLogger";
 
 const router: IRouter = Router();
 
@@ -44,12 +45,24 @@ router.get(
         return;
       }
 
-      // 2. Not in cache — call GSTINcheck API, then cache the result
-      const response = await axios.get(
-        `https://sheet.gstincheck.co.in/check/${apiKey}/${gstin}`
-      );
-      saveToCache(gstin, response.data);
-      req.log.info({ gstin }, "GSTIN result fetched from API and cached for 24 h");
+      // 2. Not in cache — call GSTINcheck API
+      let responseData: unknown;
+      try {
+        const response = await axios.get(
+          `https://sheet.gstincheck.co.in/check/${apiKey}/${gstin}`,
+          { timeout: 10000 }
+        );
+        responseData = response.data;
+        saveToCache(gstin, responseData);
+        req.log.info({ gstin }, "GSTIN result fetched from API and cached for 24 h");
+      } catch (apiErr) {
+        logError("gstin-api", `GSTINcheck API call failed for ${gstin}`, apiErr);
+        res.status(503).json({
+          error: "gstin_service_unavailable",
+          message: "GSTIN service is temporarily unavailable. Please try again in a few minutes.",
+        });
+        return;
+      }
 
       incrementCheckCount(license.licenseKey);
       const updated = getLicenseWithReset(license.licenseKey);
@@ -57,7 +70,7 @@ router.get(
       const maxChecks = config.maxChecks;
 
       res.json({
-        ...response.data,
+        ...(responseData as object),
         _cache: { hit: false },
         _usage: {
           plan: license.plan,
@@ -67,18 +80,11 @@ router.get(
         },
       });
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        req.log.error(
-          { response: err.response?.data, status: err.response?.status },
-          "GSTINcheck API error"
-        );
-        res.status(500).json({ error: err.response?.data ?? err.message });
-      } else {
-        req.log.error({ err }, "Unexpected error");
-        res.status(500).json({
-          error: err instanceof Error ? err.message : "Unknown error",
-        });
-      }
+      logError("gstin-route", "Unexpected error in validate-gstin route", err);
+      res.status(500).json({
+        error: "unexpected_error",
+        message: "An unexpected error occurred. Please try again.",
+      });
     }
   }
 );

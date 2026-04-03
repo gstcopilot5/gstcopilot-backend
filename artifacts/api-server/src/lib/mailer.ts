@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { saveFailedEmail, logError } from "./errorLogger";
 
 const resend = new Resend(process.env["RESEND_API_KEY"]);
 
@@ -112,10 +113,27 @@ export async function sendLicenseEmail(email: string, licenseKey: string): Promi
 </body>
 </html>`;
 
-  await resend.emails.send({
-    from: "onboarding@resend.dev",
-    to: email,
-    subject: "Your GSTCopilot License Key + Installation Guide",
-    html,
-  });
+  try {
+    const result = await resend.emails.send({
+      from: "onboarding@resend.dev",
+      to: email,
+      subject: "Your GSTCopilot License Key + Installation Guide",
+      html,
+    });
+
+    if (result.error) {
+      throw new Error(result.error.message ?? "Resend returned an error");
+    }
+  } catch (err) {
+    logError("mailer", `Failed to send license email to ${email}`, err);
+    saveFailedEmail(email, licenseKey, err);
+    throw err; // re-throw so webhook handler knows email failed
+  }
+}
+
+export async function checkEmailService(): Promise<{ ok: boolean; message: string }> {
+  if (!process.env["RESEND_API_KEY"]) {
+    return { ok: false, message: "RESEND_API_KEY not configured" };
+  }
+  return { ok: true, message: "Resend API key configured" };
 }
