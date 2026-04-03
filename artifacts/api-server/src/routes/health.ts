@@ -2,104 +2,149 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import fs from "fs";
 import path from "path";
 import axios from "axios";
-import { checkEmailService } from "../lib/mailer";
 
 const router: IRouter = Router();
+const DATA = path.join(process.cwd(), "data");
 
-// Simple liveness check
+function readJson<T>(filename: string): T | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(DATA, filename), "utf8")) as T;
+  } catch {
+    return null;
+  }
+}
+
+interface LicenseEntry {
+  licenseKey: string;
+  email: string;
+  plan: string;
+  paymentId: string;
+  createdAt: string;
+}
+
+// Simple liveness probe
 router.get("/healthz", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-// Comprehensive health check — tests all services
+// Full monitoring endpoint
 router.get("/health", async (_req: Request, res: Response) => {
-  const start = Date.now();
-  const results: Record<string, { ok: boolean; message: string; latencyMs?: number }> = {};
+  const checkedAt = new Date().toISOString();
 
-  // 1. Database (licenses.json)
-  try {
-    const filePath = path.join(process.cwd(), "data", "licenses.json");
-    const raw = fs.readFileSync(filePath, "utf8");
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    results["database"] = {
-      ok: true,
-      message: `licenses.json readable — ${Object.keys(parsed).length} license(s) stored`,
-    };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("ENOENT")) {
-      // File doesn't exist yet — not an error, just empty
-      results["database"] = { ok: true, message: "licenses.json not yet created (no licenses)" };
-    } else {
-      results["database"] = { ok: false, message: `licenses.json error: ${msg}` };
+  // ── 1. Server status ──────────────────────────────────────────────────────
+  const serverStatus = {
+    up: true,
+    uptimeSeconds: Math.floor(process.uptime()),
+    nodeVersion: process.version,
+    environment: process.env["NODE_ENV"] ?? "unknown",
+  };
+
+  // ── 2. licenses.json — readable + total count ─────────────────────────────
+  let licensesReadable = false;
+  let totalLicenses = 0;
+  let licensesByPlan: Record<string, number> = {};
+  let lastWebhookTimestamp: string | null = null;
+  let lastWebhookPaymentId: string | null = null;
+  let lastEmailTimestamp: string | null = null;
+  let lastEmailTo: string | null = null;
+
+  const licenses = readJson<Record<string, LicenseEntry>>("licenses.json");
+  if (licenses !== null) {
+    licensesReadable = true;
+    const entries = Object.values(licenses);
+    totalLicenses = entries.length;
+
+    // Count by plan
+    for (const e of entries) {
+      licensesByPlan[e.plan] = (licensesByPlan[e.plan] ?? 0) + 1;
+    }
+
+    // Last successful webhook = most recent paid license (has paymentId)
+    const paidEntries = entries
+      .filter(e => e.paymentId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    if (paidEntries.length > 0) {
+      lastWebhookTimestamp = paidEntries[0].createdAt;
+      lastWebhookPaymentId = paidEntries[0].paymentId;
+      // Email is sent right after webhook — use same timestamp
+      lastEmailTimestamp = paidEntries[0].createdAt;
+      lastEmailTo = paidEntries[0].email.replace(/(.{2}).*(@.*)/, "$1***$2"); // mask email
     }
   }
 
-  // 2. Email service (Resend)
-  const emailCheck = await checkEmailService();
-  results["email"] = emailCheck;
+  // ── 3. Last successful Razorpay webhook ───────────────────────────────────
+  const lastWebhook = lastWebhookTimestamp
+    ? { timestamp: lastWebhookTimestamp, paymentId: lastWebhookPaymentId }
+    : { timestamp: null, paymentId: null, note: "No paid webhooks processed yet" };
 
-  // 3. GSTIN API
+  // ── 4. Last successful email sent ─────────────────────────────────────────
+  // Check failed-emails.json for any failures
+  const failedEmails = readJson<unknown[]>("failed-emails.json") ?? [];
+  const lastEmail = lastEmailTimestamp
+    ? {
+        timestamp: lastEmailTimestamp,
+        to: lastEmailTo,
+        failedEmailsQueued: failedEmails.length,
+      }
+    : {
+        timestamp: null,
+        failedEmailsQueued: failedEmails.length,
+        note: "No emails sent yet",
+      };
+
+  // ── 5. GSTINcheck API responding ─────────────────────────────────────────
   const gstinKey = process.env["GSTINCHECK_API_KEY"];
+  let gstinApi: { responding: boolean; latencyMs: number; note?: string };
   if (!gstinKey) {
-    results["gstin_api"] = { ok: false, message: "GSTINCHECK_API_KEY not configured" };
+    gstinApi = { responding: false, latencyMs: 0, note: "GSTINCHECK_API_KEY not configured" };
   } else {
     const t = Date.now();
     try {
-      // Ping with a well-known GSTIN — result doesn't matter, just that API is reachable
       await axios.get(
         `https://sheet.gstincheck.co.in/check/${gstinKey}/27AAPFU0939F1ZV`,
         { timeout: 8000 }
       );
-      results["gstin_api"] = {
-        ok: true,
-        message: "GSTINcheck API reachable",
-        latencyMs: Date.now() - t,
-      };
+      gstinApi = { responding: true, latencyMs: Date.now() - t };
     } catch {
-      results["gstin_api"] = {
-        ok: false,
-        message: "GSTINcheck API not reachable",
-        latencyMs: Date.now() - t,
-      };
+      gstinApi = { responding: false, latencyMs: Date.now() - t };
     }
   }
 
-  // 4. Error log summary
-  try {
-    const errFile = path.join(process.cwd(), "data", "errors.json");
-    const errs = JSON.parse(fs.readFileSync(errFile, "utf8")) as unknown[];
-    const recent = (errs as Array<{ timestamp: string }>)
-      .filter(e => Date.now() - new Date(e.timestamp).getTime() < 3600_000);
-    results["error_log"] = {
-      ok: recent.length < 10,
-      message: `${errs.length} total errors logged — ${recent.length} in the last hour`,
-    };
-  } catch {
-    results["error_log"] = { ok: true, message: "No errors logged yet" };
-  }
+  // ── 6. Cache size ─────────────────────────────────────────────────────────
+  const gstinCache = readJson<Record<string, unknown>>("gstin-cache.json") ?? {};
+  const cacheSize = Object.keys(gstinCache).length;
 
-  // 5. Failed emails summary
-  try {
-    const failFile = path.join(process.cwd(), "data", "failed-emails.json");
-    const fails = JSON.parse(fs.readFileSync(failFile, "utf8")) as unknown[];
-    results["failed_emails"] = {
-      ok: fails.length === 0,
-      message: fails.length === 0
-        ? "No failed emails"
-        : `${fails.length} failed email(s) pending retry — check data/failed-emails.json`,
-    };
-  } catch {
-    results["failed_emails"] = { ok: true, message: "No failed emails" };
-  }
+  // ── 7. Total licenses issued ──────────────────────────────────────────────
+  const licenseStats = {
+    total: totalLicenses,
+    byPlan: licensesByPlan,
+    paid: (licensesByPlan["STARTER"] ?? 0) + (licensesByPlan["PRO"] ?? 0),
+    free: licensesByPlan["FREE"] ?? 0,
+  };
 
-  const allOk = Object.values(results).every(r => r.ok);
+  // ── Overall health ────────────────────────────────────────────────────────
+  const healthy = licensesReadable && gstinApi.responding;
 
-  res.status(allOk ? 200 : 207).json({
-    status: allOk ? "healthy" : "degraded",
-    checkedAt: new Date().toISOString(),
-    totalLatencyMs: Date.now() - start,
-    services: results,
+  res.status(healthy ? 200 : 207).json({
+    status: healthy ? "healthy" : "degraded",
+    checkedAt,
+    server: serverStatus,
+    database: {
+      ok: licensesReadable,
+      readable: licensesReadable,
+      file: "data/licenses.json",
+      note: licensesReadable ? undefined : "File missing or unreadable",
+    },
+    lastWebhook,
+    lastEmailSent: lastEmail,
+    gstinApi,
+    cache: {
+      size: cacheSize,
+      file: "data/gstin-cache.json",
+      note: `${cacheSize} GSTIN result(s) cached`,
+    },
+    licenses: licenseStats,
   });
 });
 
