@@ -8,6 +8,7 @@ import hsnRouter from "./hsn";
 import featuresRouter from "./features";
 import filingCheckRouter from "./filingCheck";
 import bulkValidateRouter from "./bulkValidate";
+import riskRouter from "./risk";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(hsnRouter);
 router.use(featuresRouter);
 router.use(filingCheckRouter);
 router.use(bulkValidateRouter);
+router.use(riskRouter);
 
 export default router;

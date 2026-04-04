@@ -1,0 +1,50 @@
+[
+  {
+    "id": "81f585de-4df4-409f-bb4e-7907a0948428",
+    "gstin": "27AAPFU0939F1ZV",
+    "filingPeriod": "03/2025",
+    "riskScore": 0,
+    "level": "LOW",
+    "reasons": [],
+    "emailSentTo": null,
+    "emailSentAt": null,
+    "createdAt": "2026-04-04T02:21:42.209Z"
+  },
+  {
+    "id": "20ef857d-b4e3-44a4-9c58-e4d07c3b9e78",
+    "gstin": "27AAPFU0939F1ZV",
+    "filingPeriod": "03/2025",
+    "riskScore": 70,
+    "level": "HIGH",
+    "reasons": [
+      {
+        "factor": "Cancelled/Inactive Supplier",
+        "detail": "1 supplier GSTIN(s) are cancelled or inactive: 24ABCDE1234F1ZK.",
+        "weight": 12
+      },
+      {
+        "factor": "ITC from Cancelled Supplier",
+        "detail": "₹30,000 ITC claimed from cancelled/inactive supplier(s). This is disallowed under Section 16(2) and may attract demand notices.",
+        "weight": 23
+      },
+      {
+        "factor": "GSTR-1 vs GSTR-3B Mismatch",
+        "detail": "Turnover mismatch of 20.0% detected (GSTR-1: ₹10,00,000, GSTR-3B: ₹8,00,000). Mismatches above 10% trigger GSTN scrutiny notices.",
+        "weight": 20
+      },
+      {
+        "factor": "Late Filing History",
+        "detail": "4 months of late GST filing on record. This increases scrutiny probability and late fee liability.",
+        "weight": 10
+      },
+      {
+        "factor": "High-Value Unverified Suppliers",
+        "detail": "1 high-value transaction(s) totalling ₹5,00,000 involve GSTINs not validated against GSTN records. Unverified GSTINs can result in ITC reversal.",
+        "weight": 5
+      }
+    ],
+    "emailSentTo": null,
+    "emailSentAt": null,
+    "createdAt": "2026-04-04T02:21:42.108Z"
+  }
+]
