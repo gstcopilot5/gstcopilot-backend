@@ -6,6 +6,7 @@ import authLicenseRouter from "./authLicense";
 import paymentRouter from "./payment";
 import hsnRouter from "./hsn";
 import featuresRouter from "./features";
+import filingCheckRouter from "./filingCheck";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(authLicenseRouter);
 router.use(paymentRouter);
 router.use(hsnRouter);
 router.use(featuresRouter);
+router.use(filingCheckRouter);
 
 export default router;
