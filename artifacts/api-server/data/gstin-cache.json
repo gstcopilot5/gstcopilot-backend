@@ -7,5 +7,14 @@
       "errorCode": "GST_SERVER_NOT_RESPOND",
       "data": {}
     }
+  },
+  "29AAACP2649R1ZY": {
+    "cachedAt": "2026-04-04T01:51:59.739Z",
+    "data": {
+      "flag": false,
+      "message": "GST Number not found",
+      "errorCode": "GSTNUMBER_NOT_FOUND",
+      "data": {}
+    }
   }
 }

@@ -7,6 +7,7 @@ import paymentRouter from "./payment";
 import hsnRouter from "./hsn";
 import featuresRouter from "./features";
 import filingCheckRouter from "./filingCheck";
+import bulkValidateRouter from "./bulkValidate";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(paymentRouter);
 router.use(hsnRouter);
 router.use(featuresRouter);
 router.use(filingCheckRouter);
+router.use(bulkValidateRouter);
 
 export default router;
